@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
+import { gameOutcome } from '../lib/perspective'
 import { colors } from '../lib/theme'
 import { IconShield, IconArrow, IconPlus, IconLock, IconCheck } from '../lib/icons'
 
@@ -9,7 +10,7 @@ const QUARTERS = ['Q1', 'Q2', 'Q3', 'Q4', 'OT']
 
 export default function LogMatchup() {
   const { id: seriesId, gameId } = useParams()
-  const { isEditor, gamertag: authGamertag, gamertagLoading, session, loading: authLoading, signIn } = useAuth()
+  const { mySides, isEditor, gamertag: authGamertag, gamertagLoading, session, loading: authLoading, signIn } = useAuth()
   const [series, setSeries] = useState(null)
   const [game, setGame] = useState(null)
   const [players, setPlayers] = useState([])
@@ -234,9 +235,11 @@ export default function LogMatchup() {
         <h1 style={s.title}>{series.name} · Game {game.game_number}</h1>
         <div style={s.gameMeta}>
           {series.our_team_name} {game.our_score} — {game.opp_score} {series.opp_team_name}
-          <span style={{ color: game.our_result === 'W' ? colors.statGreen : colors.statRed, marginLeft: 8, fontWeight: 700 }}>
-            {game.our_result === 'W' ? 'W' : 'L'}
-          </span>
+          {(() => { const gv = gameOutcome(game, series, mySides[series.id]); return (
+            <span style={{ color: gv.result === 'W' ? colors.statGreen : gv.result === 'L' ? colors.statRed : '#999', marginLeft: 8, fontWeight: 700 }}>
+              {gv.mine ? gv.result : `${gv.winnerName} won`}
+            </span>
+          ) })()}
         </div>
       </div>
 

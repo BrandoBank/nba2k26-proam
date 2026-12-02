@@ -11,7 +11,7 @@
  *   Turnovers (TOV/G):    0.10  — inverted (lower is better), normalized
  *
  *   Sample size multiplier: gp/max_gp, clamped to [0.7, 1.0]
- *   Win side bonus: +3 points if primary_side === 'our', applied after multiplier
+ *   Win side bonus: +3 points for the side that won the series (not always 'our'), applied after multiplier
  */
 
 // Normalize a value to [0,100] given a max. Returns 0 if max is 0.
@@ -31,11 +31,19 @@ export function gradedOutIds(gameStats = []) {
   return new Set((gameStats || []).filter(r => r.graded_out).map(r => r.player_id))
 }
 
+/** Which side won the series: 'our', 'opp', or null for a tie / no games. */
+export function winnerSide(series) {
+  const a = series?.our_wins || 0, b = series?.opp_wins || 0
+  return a > b ? 'our' : b > a ? 'opp' : null
+}
+
 /**
+ * winner: the side that won the series ('our' | 'opp' | null) — gets the +3 bonus
+ * and supplies the MVP. Defaults to 'our' for old callers.
  * gradedOut: Set of player_ids who graded out in the series — league rule is an
  * automatic G Tier, no MVP, tagged GRADED OUT.
  */
-export function computeImpactScores(playerStats, defensiveDeltas = {}, gradedOut = new Set()) {
+export function computeImpactScores(playerStats, defensiveDeltas = {}, gradedOut = new Set(), winner = 'our') {
   if (!playerStats || playerStats.length === 0) return []
 
   const players = playerStats.map(p => ({ ...p }))
@@ -103,8 +111,8 @@ export function computeImpactScores(playerStats, defensiveDeltas = {}, gradedOut
     // Apply multiplier
     let impact = rawScore * sampleMult
 
-    // Win side bonus
-    if (p.primary_side === 'our') {
+    // Win side bonus — whichever side won the series
+    if (winner && p.primary_side === winner) {
       impact += 3
     }
 
@@ -152,10 +160,10 @@ export function computeImpactScores(playerStats, defensiveDeltas = {}, gradedOut
     tierGroups[tier].forEach((p, i) => { p.rank_in_tier = i + 1 })
   }
 
-  // MVP: highest impact_score among 'our' side players
+  // MVP: highest impact_score on the side that won the series
   const eligible = players.filter(p => !p.graded_out)
-  const ourPlayers = eligible.filter(p => p.primary_side === 'our')
-  const mvpPool = ourPlayers.length > 0 ? ourPlayers : eligible
+  const winners = winner ? eligible.filter(p => p.primary_side === winner) : []
+  const mvpPool = winners.length > 0 ? winners : eligible
   const mvpScore = Math.max(...mvpPool.map(p => p.impact_score))
   for (const p of players) {
     p.is_mvp = mvpPool.includes(p) && p.impact_score === mvpScore

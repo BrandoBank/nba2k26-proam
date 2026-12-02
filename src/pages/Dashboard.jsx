@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
+import { gameOutcome } from '../lib/perspective'
 import { colors, fonts } from '../lib/theme'
 
 const OR = '#f4701b'
@@ -119,6 +120,7 @@ export default function Dashboard() {
 // ─── Series Hero (Jumbotron for active series) ─────────────────────────────
 
 function SeriesHero({ series: ser, games, stats }) {
+  const { mySides } = useAuth()
   const winsA = ser.our_wins ?? 0
   const winsB = ser.opp_wins ?? 0
   const gamesPlayed = winsA + winsB
@@ -177,13 +179,13 @@ function SeriesHero({ series: ser, games, stats }) {
         {/* Game results strip */}
         {games.length > 0 && (
           <div style={hero.gameStrip}>
-            {games.map(g => (
-              <div key={g.id} style={{ ...hero.gameChip, borderColor: g.our_result === 'W' ? `${OR}60` : '#dc262660' }}>
+            {games.map(g => { const gv = gameOutcome(g, ser, mySides[ser.id]); const col = gv.result === 'W' ? OR : gv.result === 'L' ? '#ef4444' : '#999'; return (
+              <div key={g.id} style={{ ...hero.gameChip, borderColor: `${col}60` }}>
                 <span style={hero.gameLabel}>G{g.game_number}</span>
-                <span style={{ color: g.our_result === 'W' ? OR : '#ef4444', fontWeight: 800, fontSize: '0.7rem' }}>{g.our_result}</span>
-                <span style={hero.gameScore}>{g.our_score}–{g.opp_score}</span>
+                <span style={{ color: col, fontWeight: 800, fontSize: '0.7rem' }}>{gv.mine ? gv.result : gv.winnerName}</span>
+                <span style={hero.gameScore}>{gv.mine ? `${gv.score}–${gv.oppScore}` : `${g.our_score}–${g.opp_score}`}</span>
               </div>
-            ))}
+            )})}
           </div>
         )}
 

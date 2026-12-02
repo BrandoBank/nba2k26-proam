@@ -1,10 +1,12 @@
 import { useEffect, useState, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { useAuth } from '../contexts/AuthContext'
+import { seriesOutcome } from '../lib/perspective'
 import { colors, fonts, radius, statColor } from '../lib/theme'
 import { IconTrophy, IconChart, IconArrow, IconStar, IconBall, IconFlame, IconTarget, IconPass, IconShield, IconDraft, IconX } from '../lib/icons'
 import { computeAchievements, ACHIEVEMENT_CATALOGUE } from '../lib/achievements'
-import { computeImpactScores, computeDefensiveDeltas, gradedOutIds } from '../lib/ranking'
+import { computeImpactScores, computeDefensiveDeltas, gradedOutIds, winnerSide } from '../lib/ranking'
 
 // ─── Tier helpers ────────────────────────────────────────────────────────────
 
@@ -219,7 +221,7 @@ export default function History() {
       const seriesMatchups = matchupsBySeries[seriesId] || []
       const seriesGameStats = gameStatsBySeries[seriesId] || []
       const defDeltas = computeDefensiveDeltas(seriesMatchups, seriesGameStats, stats)
-      const computed = computeImpactScores(stats, defDeltas, gradedOutIds(seriesGameStats))
+      const computed = computeImpactScores(stats, defDeltas, gradedOutIds(seriesGameStats), winnerSide(seriesList.find(x => x.id === seriesId)))
       for (const r of computed) {
         autoRankings.push({ ...r, series_id: seriesId, auto: true })
       }
@@ -442,6 +444,7 @@ function LeadersTab({ rows, sortKey, sortDir, minGP, onSort, onMinGPChange, excl
 // ─── SERIES LOG TAB ───────────────────────────────────────────────────────────
 
 function SeriesLogTab({ series, rankings }) {
+  const { mySides } = useAuth()
   // Build MVP map: series_id -> mvp gamertag
   const mvpMap = useMemo(() => {
     const m = {}
@@ -505,8 +508,10 @@ function SeriesLogTab({ series, rankings }) {
       )}
       <div style={s.logList}>
         {series.map(ser => {
-          const resultLabel = ser.result_label || `${ser.our_wins || 0}–${ser.opp_wins || 0}`
-          const resultColor = '#aaa'
+          // From the viewer's side if they played in it, else who won
+          const outcome = seriesOutcome(ser, mySides[ser.id])
+          const resultLabel = outcome.label
+          const resultColor = outcome.result === 'W' ? colors.statGreen : outcome.result === 'L' ? colors.statRed : '#aaa'
           const mvp = mvpMap[ser.id]
           const date = ser.ended_at
             ? new Date(ser.ended_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })

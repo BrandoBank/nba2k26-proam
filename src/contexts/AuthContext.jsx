@@ -12,6 +12,9 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true)
   const [gamertag, setGamertag] = useState(null)
   const [gamertagLoading, setGamertagLoading] = useState(true)
+  // series_id → 'our' | 'opp': the side the signed-in player was on, so results
+  // can be shown from their point of view instead of Team A's
+  const [mySides, setMySides] = useState({})
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -30,6 +33,7 @@ export function AuthProvider({ children }) {
         fetchGamertag(session.user.id)
       } else {
         setGamertag(null)
+        setMySides({})
         setGamertagLoading(false)
       }
     })
@@ -41,11 +45,26 @@ export function AuthProvider({ children }) {
     setGamertagLoading(true)
     const { data } = await supabase
       .from('players')
-      .select('gamertag')
+      .select('id, gamertag')
       .eq('user_id', userId)
       .maybeSingle()
     setGamertag(data?.gamertag || null)
     setGamertagLoading(false)
+    if (data?.id) fetchSides(data.id)
+    else setMySides({})
+  }
+
+  async function fetchSides(playerId) {
+    const { data } = await supabase.from('game_stats').select('series_id, side').eq('player_id', playerId)
+    // Side they played most in each series (swing players can appear on both)
+    const tally = {}
+    for (const r of data || []) {
+      const t = (tally[r.series_id] ||= { our: 0, opp: 0 })
+      t[r.side] = (t[r.side] || 0) + 1
+    }
+    const sides = {}
+    for (const [sid, t] of Object.entries(tally)) sides[sid] = t.opp > t.our ? 'opp' : 'our'
+    setMySides(sides)
   }
 
   const signIn = (email, password) =>
@@ -73,6 +92,7 @@ export function AuthProvider({ children }) {
       gamertagLoading,
       isEditor,
       isPlayer: !!session,
+      mySides,
       refreshGamertag,
     }}>
       {children}

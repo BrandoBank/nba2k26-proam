@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
+import { seriesOutcome } from '../lib/perspective'
 
 export default function Home() {
-  const { isEditor, signOut } = useAuth()
+  const { isEditor, signOut, mySides } = useAuth()
   const [series, setSeries] = useState([])
   const [loading, setLoading] = useState(true)
 
@@ -59,7 +60,7 @@ export default function Home() {
                   background: s.status === 'in_progress' ? '#1a0a2e' : '#1a3a1a',
                   color: s.status === 'in_progress' ? '#9333ea' : '#4caf50',
                 }}>
-                  {s.status === 'complete' ? s.result_label || 'Complete' : s.status === 'unfinished' ? `Ended ${s.our_wins}–${s.opp_wins}` : 'In Progress'}
+                  {s.status === 'complete' ? seriesOutcome(s, mySides[s.id]).label : s.status === 'unfinished' ? `Ended ${seriesOutcome(s, mySides[s.id]).label}` : 'In Progress'}
                 </span>
               </div>
               <div style={styles.cardMeta}>
@@ -67,7 +68,7 @@ export default function Home() {
               </div>
               {s.storyline && <div style={styles.cardStory}>{s.storyline}</div>}
               <div style={styles.cardScore}>
-                {s.our_wins}–{s.opp_wins}
+                {seriesOutcome(s, mySides[s.id]).wins}–{seriesOutcome(s, mySides[s.id]).losses}
               </div>
             </Link>
           ))}

@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { toPng } from 'html-to-image'
 import { supabase } from '../lib/supabase'
+import { useAuth } from '../contexts/AuthContext'
+import { seriesOutcome, gameOutcome } from '../lib/perspective'
 import { colors, statColor } from '../lib/theme'
 import { IconStar, IconArrow, IconCheck } from '../lib/icons'
-import { computeImpactScores, computeDefensiveDeltas, gradedOutIds } from '../lib/ranking'
+import { computeImpactScores, computeDefensiveDeltas, gradedOutIds, winnerSide } from '../lib/ranking'
 
 const TIER_META = {
   ELITE:  { label: 'ELITE TIER — SERIES-DEFINING IMPACT',      spine: '#9333ea', bg: 'rgba(147,51,234,0.07)',  text: '#c084fc' },
@@ -16,6 +18,7 @@ const TIER_META = {
 const TEAM_COLORS = { our: '#f4701b', opp: '#ef4444' }
 
 export default function SeriesChart() {
+  const { mySides } = useAuth()
   const { id: seriesId } = useParams()
   const chartRef = useRef()
   const [series, setSeries] = useState(null)
@@ -57,7 +60,7 @@ export default function SeriesChart() {
     const isSeriesLive = ser?.status === 'in_progress'
     if ((isSeriesLive || resolvedRankings.length === 0) && seriesStats.length > 0) {
       const defDeltas = computeDefensiveDeltas(mups || [], pgs || [], seriesStats)
-      resolvedRankings = computeImpactScores(seriesStats, defDeltas, gradedOutIds(gouts))
+      resolvedRankings = computeImpactScores(seriesStats, defDeltas, gradedOutIds(gouts), winnerSide(ser))
         .map(r => ({
           ...r,
           players: { gamertag: r.gamertag, display_name: r.display_name, default_position: r.default_position },
@@ -152,6 +155,8 @@ export default function SeriesChart() {
 
   const wins = games.filter(g => g.our_result === 'W').length
   const losses = games.filter(g => g.our_result === 'L').length
+  const mySide = mySides[series.id]
+  const view = seriesOutcome({ ...series, our_wins: wins, opp_wins: losses }, mySide)
   const gameRange = games.length > 0 ? `G1–G${games[games.length - 1].game_number}` : ''
 
   return (
@@ -184,8 +189,8 @@ export default function SeriesChart() {
             <span style={ch.headerGames}>{gameRange}</span>
           </div>
           <div style={ch.headerRight}>
-            SERIES: <span style={{ color: wins > losses ? colors.statGreen : colors.statRed, fontWeight: 900 }}>
-              {wins}–{losses} {wins > losses ? 'W' : 'L'}
+            SERIES: <span style={{ color: view.result === 'W' ? colors.statGreen : view.result === 'L' ? colors.statRed : colors.textPrimary || '#fff', fontWeight: 900 }}>
+              {view.label}
             </span>
           </div>
         </div>
@@ -193,7 +198,7 @@ export default function SeriesChart() {
         {/* Storyline banner */}
         {series.storyline && (
           <div style={ch.storyline}>
-            {series.result_label && <span style={ch.storylinePill}>{series.result_label}</span>}
+            {games.length > 0 && <span style={ch.storylinePill}>{view.label}</span>}
             <span style={ch.storylineText}>{series.storyline}</span>
           </div>
         )}
@@ -201,17 +206,17 @@ export default function SeriesChart() {
         {/* Game strip */}
         {games.length > 0 && (
           <div style={ch.gameStrip}>
-            {games.map(g => (
-              <div key={g.id} style={{ ...ch.gameCard, borderLeftColor: g.our_result === 'W' ? colors.statGreen : colors.statRed }}>
+            {games.map(g => { const gv = gameOutcome(g, series, mySide); const c = gv.result === 'W' ? colors.statGreen : gv.result === 'L' ? colors.statRed : '#888'; return (
+              <div key={g.id} style={{ ...ch.gameCard, borderLeftColor: c }}>
                 <div style={ch.gameTop}>
                   <span style={ch.gameLabel}>G{g.game_number}</span>
-                  <span style={{ color: g.our_result === 'W' ? colors.statGreen : colors.statRed, fontWeight: 800, fontSize: '0.75rem' }}>{g.our_result}</span>
+                  <span style={{ color: c, fontWeight: 800, fontSize: '0.75rem' }}>{gv.mine ? gv.result : gv.winnerName}</span>
                 </div>
-                <div style={ch.gameScore}>{g.our_score} — {g.opp_score}</div>
-                <div style={ch.gameMargin}>{g.our_result === 'W' ? '+' : ''}{g.our_score - g.opp_score}</div>
+                <div style={ch.gameScore}>{gv.score} — {gv.oppScore}</div>
+                <div style={ch.gameMargin}>{gv.mine ? `${gv.result === 'W' ? '+' : '−'}${Math.abs(gv.score - gv.oppScore)}` : `+${gv.score - gv.oppScore}`}</div>
                 {g.brando_position && <div style={ch.gameBuild}>B: {g.brando_position}</div>}
               </div>
-            ))}
+            )})}
           </div>
         )}
 

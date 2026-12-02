@@ -2,9 +2,10 @@ import { useEffect, useState, useCallback } from 'react'
 import { useParams, Link, useNavigate, NavLink } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
-import { computeImpactScores, computeDefensiveDeltas, gradedOutIds, tierLabel } from '../lib/ranking'
+import { computeImpactScores, computeDefensiveDeltas, gradedOutIds, tierLabel, winnerSide } from '../lib/ranking'
 import { IconCrystal, IconLock, IconStar, IconChart, IconTrophy, IconEdit, IconShare, IconPlus, IconPublish, IconCheck, IconChat } from '../lib/icons'
 import { colors } from '../lib/theme'
+import { seriesOutcome, gameOutcome } from '../lib/perspective'
 
 // ─── Series Predictions Widget ────────────────────────────────────────────────
 function PredictionsWidget({ seriesId, seriesStatus, players, ourTeam, oppTeam }) {
@@ -162,7 +163,7 @@ const TIER_COLORS = { ELITE: '#9333ea', STRONG: '#2563eb', SOLID: '#16a34a', G_T
 
 export default function SeriesDetail() {
   const { id } = useParams()
-  const { isEditor, session, gamertag: authGamertag } = useAuth()
+  const { isEditor, session, gamertag: authGamertag, mySides } = useAuth()
   const navigate = useNavigate()
   const [series, setSeries] = useState(null)
   const [games, setGames] = useState([])
@@ -253,6 +254,9 @@ export default function SeriesDetail() {
   const losses = games.filter(g => g.our_result === 'L').length
   const maxWins = Math.ceil((series.format ?? 7) / 2)
   const seriesOver = wins >= maxWins || losses >= maxWins
+  // Display from the viewer's side (or neutral) — wins/losses above stay Team A's for logic
+  const mySide = mySides[series.id]
+  const view = seriesOutcome({ ...series, our_wins: wins, opp_wins: losses }, mySide)
 
   // Split stats by side
   const ourStats = stats.filter(p => p.primary_side === 'our').sort((a,b) => b.ppg - a.ppg)
@@ -275,7 +279,7 @@ export default function SeriesDetail() {
     }))
     if (stats.length === 0) return []
     const defDeltas = computeDefensiveDeltas(matchups, perGameStats, stats)
-    return computeImpactScores(stats, defDeltas, gradedOutIds(gradedOutRows)).map(r => ({ ...r, finalized: false }))
+    return computeImpactScores(stats, defDeltas, gradedOutIds(gradedOutRows), winnerSide(series)).map(r => ({ ...r, finalized: false }))
   })()
 
   const isFinalized = liveRankings[0]?.finalized
@@ -328,9 +332,9 @@ export default function SeriesDetail() {
             {series.storyline && <div style={s.heroStory}>{series.storyline}</div>}
           </div>
           <div style={s.heroRight}>
-            <div style={s.heroScore}>{wins}–{losses}</div>
+            <div style={s.heroScore}>{view.mine ? `${view.wins}–${view.losses}` : `${wins}–${losses}`}</div>
             <div style={{...s.heroBadge, color: accentGlow, borderColor: accentGlow + '44', background: accentGlow + '14'}}>
-              {isLive ? 'LIVE' : isUnfinished ? 'UNFINISHED' : series.result_label || 'FINAL'}
+              {isLive ? 'LIVE' : isUnfinished ? 'UNFINISHED' : view.mine ? view.label : view.winnerName ? `${view.winnerName} WINS` : 'FINAL'}
             </div>
           </div>
         </div>
@@ -459,16 +463,17 @@ export default function SeriesDetail() {
           <div style={s.gamesSectionLabel}>RESULTS</div>
           <div style={s.gamesStrip} className="sd-games">
             {games.map(g => {
-              const isW = g.our_result === 'W'
-              const isL = g.our_result === 'L'
-              const color = isW ? '#16a34a' : isL ? '#dc2626' : '#333'
+              const gv = gameOutcome(g, series, mySide)
+              const isW = gv.result === 'W'
+              const isL = gv.result === 'L'
+              const color = isW ? '#16a34a' : isL ? '#dc2626' : '#777'
               // Check if the signed-in user already has a matchup logged for this game
               const myRankRow = authGamertag && liveRankings.find(r => r.gamertag?.toLowerCase() === authGamertag.toLowerCase())
               const myMatchup = myRankRow && matchups.find(m => m.game_id === g.id && m.defender_player_id === myRankRow.player_id)
               return (
                 <div key={g.id} style={{...s.gameCard, borderColor: color + '60', background: isW ? '#020a02' : isL ? '#0a0202' : '#060606'}}>
-                  <div style={{...s.gameCardResult, color}}>{isW ? 'W' : isL ? 'L' : '?'}</div>
-                  <div style={s.gameCardScore}>{g.our_score}–{g.opp_score}</div>
+                  <div style={{...s.gameCardResult, color}}>{gv.mine ? gv.result : (g.our_result === 'W' ? series.our_team_name : series.opp_team_name)?.replace(/^Team /, '') || '—'}</div>
+                  <div style={s.gameCardScore}>{gv.mine ? `${gv.score}–${gv.oppScore}` : `${g.our_score}–${g.opp_score}`}</div>
                   <div style={{...s.gameCardMargin, color: color + 'cc'}}>+{Math.abs(g.our_score - g.opp_score)}</div>
                   <div style={s.gameCardNum}>G{g.game_number}</div>
                   <Link to={`/series/${id}/game/${g.id}/matchup`} style={myMatchup ? {...s.gameCardLink, color: '#4caf50'} : s.gameCardLink}>

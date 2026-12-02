@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { colors } from '../lib/theme'
-import { computeImpactScores, computeDefensiveDeltas, gradedOutIds, tierLabel } from '../lib/ranking'
+import { computeImpactScores, computeDefensiveDeltas, gradedOutIds, tierLabel, winnerSide } from '../lib/ranking'
 import { IconStar, IconTrophy, IconFlame, IconBolt } from '../lib/icons'
 
 const TIERS = ['ELITE', 'STRONG', 'SOLID', 'G_TIER']
@@ -57,7 +57,7 @@ export default function RankingEditor() {
     } else if (sts && sts.length > 0) {
       // Run deterministic engine with matchup defensive deltas
       const defDeltas = computeDefensiveDeltas(matchups || [], gStats || [], sts)
-      const computed = computeImpactScores(sts, defDeltas, gradedOutIds(gStats))
+      const computed = computeImpactScores(sts, defDeltas, gradedOutIds(gStats), winnerSide(ser))
       setRows(computed.map(p => ({
         player_id: p.player_id,
         gamertag: p.gamertag,

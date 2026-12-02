@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { useAuth } from '../contexts/AuthContext'
+import { seriesOutcome } from '../lib/perspective'
 import { colors } from '../lib/theme'
 import { IconTrophy, IconFlame, IconTarget, IconThree, IconPass, IconShield, IconStar, IconBall, IconReb } from '../lib/icons'
 
@@ -21,6 +23,7 @@ const AWARD_META = {
 }
 
 export default function Accolades() {
+  const { mySides } = useAuth()
   const { id: seriesId } = useParams()
   const [series, setSeries] = useState(null)
   const [awards, setAwards] = useState([])
@@ -84,7 +87,7 @@ export default function Accolades() {
           <span>SERIES ACCOLADES</span>
         </div>
         <h1 style={s.title}>{series.name}</h1>
-        <div style={s.meta}>{series.our_team_name} vs {series.opp_team_name} · {series.result_label || `${series.our_wins}–${series.opp_wins}`}</div>
+        <div style={s.meta}>{series.our_team_name} vs {series.opp_team_name} · {seriesOutcome(series, mySides[series.id]).label}</div>
       </div>
 
       {awards.length === 0 ? (
