@@ -6,7 +6,7 @@ import { seriesOutcome } from '../lib/perspective'
 import { colors, fonts, radius, statColor } from '../lib/theme'
 import { IconTrophy, IconChart, IconArrow, IconStar, IconBall, IconFlame, IconTarget, IconPass, IconShield, IconDraft, IconX } from '../lib/icons'
 import { computeAchievements, ACHIEVEMENT_CATALOGUE } from '../lib/achievements'
-import { computeImpactScores, computeDefensiveDeltas, gradedOutIds, winnerSide } from '../lib/ranking'
+import { computeImpactScores, winnerSide, GAME_STAT_COLS } from '../lib/ranking'
 
 // ─── Tier helpers ────────────────────────────────────────────────────────────
 
@@ -99,7 +99,6 @@ export default function History() {
   const [seriesList, setSeriesList] = useState([])
   const [rankings, setRankings] = useState([])
   const [allSeriesStats, setAllSeriesStats] = useState([])
-  const [allMatchups, setAllMatchups] = useState([])
   const [allGameStats, setAllGameStats] = useState([])
   const [h2hData, setH2hData] = useState([])
   const [loading, setLoading] = useState(true)
@@ -120,7 +119,6 @@ export default function History() {
           { data: rnk,    error: e3 },
           { data: h2h,    error: e4 },
           { data: sStats, error: e5 },
-          { data: matchups },
           { data: gStats },
         ] = await Promise.all([
           supabase.from('career_player_totals').select('*'),
@@ -128,15 +126,13 @@ export default function History() {
           supabase.from('series_rankings').select('*, players(gamertag,display_name)'),
           supabase.from('player_head_to_head').select('*'),
           supabase.from('series_player_stats').select('*'),
-          supabase.from('game_matchups').select('game_id,series_id,defender_player_id,offensive_player_id'),
-          supabase.from('game_stats').select('game_id,series_id,player_id,pts,graded_out'),
+          supabase.from('game_stats').select(`series_id,${GAME_STAT_COLS}`),
         ])
         if (e1 || e2 || e3) throw new Error('Failed to load history data.')
         setCareerStats(career || [])
         setSeriesList(series || [])
         setRankings(rnk || [])
         setAllSeriesStats(sStats || [])
-        setAllMatchups(matchups || [])
         setAllGameStats(gStats || [])
         setH2hData(h2h || [])
       } catch (err) {
@@ -204,12 +200,7 @@ export default function History() {
       if (!statsBySeries[s.series_id]) statsBySeries[s.series_id] = []
       statsBySeries[s.series_id].push(s)
     }
-    // Index matchups and game_stats by series_id for isolated per-series delta computation
-    const matchupsBySeries = {}
-    for (const m of allMatchups) {
-      if (!matchupsBySeries[m.series_id]) matchupsBySeries[m.series_id] = []
-      matchupsBySeries[m.series_id].push(m)
-    }
+    // Per-game stat lines by series — the engine averages per-game impact
     const gameStatsBySeries = {}
     for (const gs of allGameStats) {
       if (!gameStatsBySeries[gs.series_id]) gameStatsBySeries[gs.series_id] = []
@@ -218,10 +209,8 @@ export default function History() {
 
     for (const [seriesId, stats] of Object.entries(statsBySeries)) {
       if (finalizedSeriesIds.has(seriesId)) continue
-      const seriesMatchups = matchupsBySeries[seriesId] || []
       const seriesGameStats = gameStatsBySeries[seriesId] || []
-      const defDeltas = computeDefensiveDeltas(seriesMatchups, seriesGameStats, stats)
-      const computed = computeImpactScores(stats, defDeltas, gradedOutIds(seriesGameStats), winnerSide(seriesList.find(x => x.id === seriesId)))
+      const computed = computeImpactScores(stats, seriesGameStats, winnerSide(seriesList.find(x => x.id === seriesId)))
       for (const r of computed) {
         autoRankings.push({ ...r, series_id: seriesId, auto: true })
       }

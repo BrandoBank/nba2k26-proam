@@ -6,7 +6,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { seriesOutcome, gameOutcome } from '../lib/perspective'
 import { colors, statColor } from '../lib/theme'
 import { IconStar, IconArrow, IconCheck } from '../lib/icons'
-import { computeImpactScores, computeDefensiveDeltas, gradedOutIds, winnerSide } from '../lib/ranking'
+import { computeImpactScores, winnerSide, GAME_STAT_COLS } from '../lib/ranking'
 
 const TIER_META = {
   ELITE:  { label: 'ELITE TIER — SERIES-DEFINING IMPACT',      spine: '#9333ea', bg: 'rgba(147,51,234,0.07)',  text: '#c084fc' },
@@ -33,15 +33,14 @@ export default function SeriesChart() {
   useEffect(() => { fetchAll() }, [seriesId])
 
   async function fetchAll() {
-    const [{ data: ser }, { data: gms }, { data: rnk }, { data: sts }, { data: grds }, { data: mups }, { data: pgs }, { data: gouts }] = await Promise.all([
+    const [{ data: ser }, { data: gms }, { data: rnk }, { data: sts }, { data: grds }, { data: mups }, { data: gameLines }] = await Promise.all([
       supabase.from('series').select('*').eq('id', seriesId).single(),
       supabase.from('games').select('*').eq('series_id', seriesId).order('game_number'),
       supabase.from('series_rankings').select('*, players(gamertag,display_name,default_position)').eq('series_id', seriesId).order('tier').order('rank_in_tier'),
       supabase.from('series_player_stats').select('*').eq('series_id', seriesId),
       supabase.from('game_stats').select('player_id,grade').eq('series_id', seriesId).not('grade', 'is', null),
       supabase.rpc('get_series_matchups', { p_series_id: seriesId }),
-      supabase.rpc('get_series_game_pts', { p_series_id: seriesId }),
-      supabase.from('game_stats').select('player_id,graded_out').eq('series_id', seriesId).eq('graded_out', true),
+      supabase.from('game_stats').select(GAME_STAT_COLS).eq('series_id', seriesId),
     ])
     // Pick best grade per player (A+ > A > A- > B+ > B > B- > C+ > C > C- > D)
     const GRADE_RANK = ['A+','A','A-','B+','B','B-','C+','C','C-','D','F']
@@ -54,13 +53,12 @@ export default function SeriesChart() {
     const seriesStats = sts || []
     const statsWithGrade = seriesStats.map(s => ({ ...s, grade: bestGrade[s.player_id] || null }))
 
-    // For live series always recompute from stats + matchup defensive deltas so
-    // chart reflects new matchups immediately. Use finalized rankings otherwise.
+    // For live series always recompute from the per-game stat lines so the
+    // chart reflects new games immediately. Use finalized rankings otherwise.
     let resolvedRankings = rnk || []
     const isSeriesLive = ser?.status === 'in_progress'
     if ((isSeriesLive || resolvedRankings.length === 0) && seriesStats.length > 0) {
-      const defDeltas = computeDefensiveDeltas(mups || [], pgs || [], seriesStats)
-      resolvedRankings = computeImpactScores(seriesStats, defDeltas, gradedOutIds(gouts), winnerSide(ser))
+      resolvedRankings = computeImpactScores(seriesStats, gameLines || [], winnerSide(ser))
         .map(r => ({
           ...r,
           players: { gamertag: r.gamertag, display_name: r.display_name, default_position: r.default_position },

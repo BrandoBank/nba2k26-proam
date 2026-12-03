@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { useParams, Link, useNavigate, NavLink } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
-import { computeImpactScores, computeDefensiveDeltas, gradedOutIds, tierLabel, winnerSide } from '../lib/ranking'
+import { computeImpactScores, tierLabel, fmtImpact, winnerSide, GAME_STAT_COLS } from '../lib/ranking'
 import { IconCrystal, IconLock, IconStar, IconChart, IconTrophy, IconEdit, IconShare, IconPlus, IconPublish, IconCheck, IconChat } from '../lib/icons'
 import { colors } from '../lib/theme'
 import { seriesOutcome, gameOutcome } from '../lib/perspective'
@@ -170,8 +170,7 @@ export default function SeriesDetail() {
   const [stats, setStats] = useState([]) // series_player_stats view
   const [finalizedRankings, setFinalizedRankings] = useState([])
   const [matchups, setMatchups] = useState([])
-  const [perGameStats, setPerGameStats] = useState([])
-  const [gradedOutRows, setGradedOutRows] = useState([])
+  const [gameLines, setGameLines] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [lastUpdated, setLastUpdated] = useState(null)
@@ -181,22 +180,20 @@ export default function SeriesDetail() {
   const [pendingSubs, setPendingSubs] = useState([])
 
   const fetchAll = useCallback(async () => {
-    const [{ data: ser }, { data: gms }, { data: sts }, { data: rankings }, { data: mups }, { data: pgs }, { data: gouts }] = await Promise.all([
+    const [{ data: ser }, { data: gms }, { data: sts }, { data: rankings }, { data: mups }, { data: lines }] = await Promise.all([
       supabase.from('series').select('*').eq('id', id).single(),
       supabase.from('games').select('*').eq('series_id', id).order('game_number'),
       supabase.from('series_player_stats').select('*').eq('series_id', id),
       supabase.from('series_rankings').select('*, players(gamertag,display_name)').eq('series_id', id).eq('finalized', true),
       supabase.rpc('get_series_matchups', { p_series_id: id }),
-      supabase.rpc('get_series_game_pts', { p_series_id: id }),
-      supabase.from('game_stats').select('player_id,graded_out').eq('series_id', id).eq('graded_out', true),
+      supabase.from('game_stats').select(GAME_STAT_COLS).eq('series_id', id),
     ])
     setSeries(ser)
     setGames(gms || [])
     setStats(sts || [])
     setFinalizedRankings(rankings || [])
     setMatchups(mups || [])
-    setPerGameStats(pgs || [])
-    setGradedOutRows(gouts || [])
+    setGameLines(lines || [])
     // RLS: commissioner sees every pending submission, players see only their own
     if (session) {
       const { data: subs } = await supabase.from('game_submissions')
@@ -263,8 +260,7 @@ export default function SeriesDetail() {
   const oppStats = stats.filter(p => p.primary_side === 'opp').sort((a,b) => b.ppg - a.ppg)
 
   // Live rankings: for an active (in_progress) series always recompute from
-  // current stats + matchup defensive deltas so new matchup saves update the
-  // display immediately. Finalized rankings are used for completed/unfinished.
+  // the per-game stat lines so new games update the display immediately. Finalized rankings are used for completed/unfinished.
   const liveRankings = (() => {
     const isSeriesLive = series.status === 'in_progress'
     if (!isSeriesLive && finalizedRankings.length > 0) return finalizedRankings.map(r => ({
@@ -278,8 +274,7 @@ export default function SeriesDetail() {
       finalized: true,
     }))
     if (stats.length === 0) return []
-    const defDeltas = computeDefensiveDeltas(matchups, perGameStats, stats)
-    return computeImpactScores(stats, defDeltas, gradedOutIds(gradedOutRows), winnerSide(series)).map(r => ({ ...r, finalized: false }))
+    return computeImpactScores(stats, gameLines, winnerSide(series)).map(r => ({ ...r, finalized: false }))
   })()
 
   const isFinalized = liveRankings[0]?.finalized
@@ -435,13 +430,13 @@ export default function SeriesDetail() {
                     </div>
                     <div style={s.playerRowRight}>
                       {r.is_mvp && <IconStar size={11} color={colors.gold} filled />}
-                      <span style={s.playerScore}>{Number(r.impact_score || 0).toFixed(1)}</span>
+                      <span style={s.playerScore}>{fmtImpact(r.impact_score)}</span>
                       <button
                         onClick={e => {
                           e.preventDefault()
                           e.stopPropagation()
-                          const score = Number(r.impact_score || 0).toFixed(1)
-                          const quote = `${r.gamertag} — ${score} impact, ${tierLabel(tier)} tier · ${series.name}`
+                          const score = fmtImpact(r.impact_score)
+                          const quote = `${r.gamertag} — ${score} IMP/G, ${tierLabel(tier)} tier · ${series.name}`
                           navigate(`/feed?quote=${encodeURIComponent(quote)}`)
                         }}
                         style={s.chatBtn}
@@ -494,7 +489,7 @@ export default function SeriesDetail() {
       {games.length > 0 && (
         <div style={s.ctaWrap} className="sd-cta">
           <span style={s.ctaText}>Log your matchup</span>
-          <span style={s.ctaSubtext}>— affects your defensive impact score</span>
+          <span style={s.ctaSubtext}>— tracks who guarded who</span>
           <div style={s.ctaGames}>
             {games.map(g => (
               <Link key={g.id} to={`/series/${id}/game/${g.id}/matchup`} style={s.ctaGameBtn}>Game {g.game_number}</Link>

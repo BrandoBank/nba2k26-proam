@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { colors } from '../lib/theme'
-import { computeImpactScores, computeDefensiveDeltas, gradedOutIds, tierLabel, winnerSide } from '../lib/ranking'
+import { computeImpactScores, tierLabel, fmtImpact, winnerSide, GAME_STAT_COLS } from '../lib/ranking'
 import { IconStar, IconTrophy, IconFlame, IconBolt } from '../lib/icons'
 
 const TIERS = ['ELITE', 'STRONG', 'SOLID', 'G_TIER']
@@ -29,12 +29,11 @@ export default function RankingEditor() {
     const { data: gameRows } = await supabase.from('games').select('id').eq('series_id', seriesId)
     const gameIds = gameRows?.map(g => g.id) || []
 
-    const [{ data: ser }, { data: sts }, { data: existing }, { data: matchups }, { data: gStats }] = await Promise.all([
+    const [{ data: ser }, { data: sts }, { data: existing }, { data: gStats }] = await Promise.all([
       supabase.from('series').select('*').eq('id', seriesId).single(),
       supabase.from('series_player_stats').select('*').eq('series_id', seriesId),
       supabase.from('series_rankings').select('*, players(gamertag,display_name)').eq('series_id', seriesId),
-      supabase.from('game_matchups').select('game_id,defender_player_id,offensive_player_id').in('game_id', gameIds),
-      supabase.from('game_stats').select('game_id,player_id,pts,graded_out').in('game_id', gameIds),
+      supabase.from('game_stats').select(GAME_STAT_COLS).in('game_id', gameIds),
     ])
     setSeries(ser)
     setStats(sts || [])
@@ -55,9 +54,8 @@ export default function RankingEditor() {
         finalized: r.finalized,
       })))
     } else if (sts && sts.length > 0) {
-      // Run deterministic engine with matchup defensive deltas
-      const defDeltas = computeDefensiveDeltas(matchups || [], gStats || [], sts)
-      const computed = computeImpactScores(sts, defDeltas, gradedOutIds(gStats), winnerSide(ser))
+      // Draft rankings from the IMP/G engine
+      const computed = computeImpactScores(sts, gStats || [], winnerSide(ser))
       setRows(computed.map(p => ({
         player_id: p.player_id,
         gamertag: p.gamertag,
@@ -226,7 +224,7 @@ export default function RankingEditor() {
 
                   <div style={s.rankPlayer}>
                     <div style={s.rankName}>{row.gamertag}</div>
-                    <div style={s.rankScore}>Impact: {Number(row.impact_score || 0).toFixed(1)}</div>
+                    <div style={s.rankScore}>IMP/G: {fmtImpact(row.impact_score)}</div>
                   </div>
 
                   <select

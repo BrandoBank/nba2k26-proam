@@ -29,14 +29,14 @@ describe('gameOutcome', () => {
   })
 })
 
-describe('series winner gets the bonus and the MVP', () => {
-  const base = { gp: 4, ppg: 10, rpg: 5, apg: 3, spg: 1, bpg: 1, tovpg: 2, fg_pct: 45, three_pct: 33, total_tpa: 6, total_fga: 40 }
+describe('series winner gets the MVP', () => {
+  const line = (player_id, pts) => ({ player_id, pts, reb: 0, ast: 0, stl: 0, blk: 0, tov: 0, fga: 0, fta: 0 })
   const stats = [
-    { ...base, player_id: 'a', primary_side: 'our', ppg: 12 },
-    { ...base, player_id: 'b', primary_side: 'opp' },
+    { player_id: 'a', primary_side: 'our' },
+    { player_id: 'b', primary_side: 'opp' },
   ]
   it('picks the MVP from Team B when Team B won', () => {
-    const out = computeImpactScores(stats, {}, new Set(), winnerSide(series))
+    const out = computeImpactScores(stats, [line('a', 12), line('b', 10)], winnerSide(series))
     expect(out.find(p => p.is_mvp).player_id).toBe('b')
   })
   it('winnerSide handles ties and empty series', () => {
