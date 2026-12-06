@@ -17,9 +17,13 @@ describe('gameImpact', () => {
     const r = line('a', { pts: 20, fga: 14, fta: 5, ast: 6, reb: 5, stl: 2, blk: 1, tov: 3 })
     expect(gameImpact(r)).toBeCloseTo(20 - 1.1 * (14 + 2.2) + 3 + 2 + 1.5 + 0.6 - 3, 6)
   })
-  it('counts a graded-out game as −6 whatever the box score says', () => {
+  it('counts a graded-out game as −6 however good the box score looks', () => {
     expect(gameImpact(line('a', { pts: 40, fga: 15, graded_out: true }))).toBe(GRADE_OUT_IMPACT)
     expect(GRADE_OUT_IMPACT).toBe(-6)
+  })
+  it('keeps a graded-out box score that is already worse than −6', () => {
+    // 6 pts on 2-of-11 with 6 turnovers ≈ −12.1 before the grade-out
+    expect(gameImpact(line('a', { pts: 6, fga: 11, tov: 6, graded_out: true }))).toBeCloseTo(6 - 12.1 - 6, 6)
   })
 })
 

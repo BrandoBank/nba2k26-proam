@@ -6,8 +6,9 @@
  *   game impact = PTS − 1.10 × (FGA + 0.44 × FTA)
  *               + 0.5 AST + 0.4 REB + 0.75 STL + 0.6 BLK − 1.0 TOV
  *
- * A game the player graded out of counts as −6, whatever the box score says —
- * the AI keeps piling up stats after a grade-out, so the whole game is replaced.
+ * A game the player graded out of counts as −6 — or the box score, if that's
+ * even worse. The AI keeps piling up stats after a grade-out, so the line can't
+ * be trusted to help, but a grade-out never makes a bad game look better.
  * One −6 drags the average down hard enough that ELITE is out of reach.
  *
  * Tiers come from IMP/G (cutoffs fitted to the commissioner's hand ratings):
@@ -28,11 +29,11 @@ const round1 = n => Math.round(n * 10) / 10
 
 /** Impact of one game_stats row. */
 export function gameImpact(r) {
-  if (r.graded_out) return GRADE_OUT_IMPACT
   const w = WEIGHTS
-  return (r.pts || 0) - w.fga * ((r.fga || 0) + w.fta * (r.fta || 0))
+  const box = (r.pts || 0) - w.fga * ((r.fga || 0) + w.fta * (r.fta || 0))
     + w.ast * (r.ast || 0) + w.reb * (r.reb || 0) + w.stl * (r.stl || 0)
     + w.blk * (r.blk || 0) - w.tov * (r.tov || 0)
+  return r.graded_out ? Math.min(GRADE_OUT_IMPACT, box) : box
 }
 
 /** Which side won the series: 'our', 'opp', or null for a tie / no games. */
