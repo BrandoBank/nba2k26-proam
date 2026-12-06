@@ -15,6 +15,7 @@ export function useSeriesRankings(seriesId = null, { finalized = false } = {}) {
       const q = supabase
         .from('series_rankings')
         .select('*, players(gamertag,display_name)')
+        .order('rank_in_tier')
       if (seriesId) q.eq('series_id', seriesId)
       if (finalized) q.eq('finalized', true)
       const { data: rows, error: err } = await q

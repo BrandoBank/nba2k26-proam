@@ -32,7 +32,7 @@ export default function RankingEditor() {
     const [{ data: ser }, { data: sts }, { data: existing }, { data: gStats }] = await Promise.all([
       supabase.from('series').select('*').eq('id', seriesId).single(),
       supabase.from('series_player_stats').select('*').eq('series_id', seriesId),
-      supabase.from('series_rankings').select('*, players(gamertag,display_name)').eq('series_id', seriesId),
+      supabase.from('series_rankings').select('*, players(gamertag,display_name)').eq('series_id', seriesId).order('rank_in_tier'),
       supabase.from('game_stats').select(GAME_STAT_COLS).in('game_id', gameIds),
     ])
     setSeries(ser)

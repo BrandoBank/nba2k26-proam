@@ -184,7 +184,7 @@ export default function SeriesDetail() {
       supabase.from('series').select('*').eq('id', id).single(),
       supabase.from('games').select('*').eq('series_id', id).order('game_number'),
       supabase.from('series_player_stats').select('*').eq('series_id', id),
-      supabase.from('series_rankings').select('*, players(gamertag,display_name)').eq('series_id', id).eq('finalized', true),
+      supabase.from('series_rankings').select('*, players(gamertag,display_name)').eq('series_id', id).eq('finalized', true).order('rank_in_tier'),
       supabase.rpc('get_series_matchups', { p_series_id: id }),
       supabase.from('game_stats').select(GAME_STAT_COLS).eq('series_id', id),
     ])
